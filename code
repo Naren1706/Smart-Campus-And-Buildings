@@ -1,1 +1,37 @@
+#include <WiFi.h>
+#include <HTTPClient.h>
+#include "HX711.h"
 
+const int DT_PIN = 16;
+const int SCK_PIN = 4;
+const char* SSID = "YOUR_WIFI";
+const char* PASS = "YOUR_PASSWORD";
+const char* URL  = "http://YOUR_SERVER/api/waste";
+float CAL_FACTOR = 420.0;   // replace after calibration
+
+HX711 scale;
+float lastSent = 0;
+
+void setup() {
+  Serial.begin(115200);
+  scale.begin(DT_PIN, SCK_PIN);
+  scale.set_scale(CAL_FACTOR);
+  scale.tare();               // empty container on platform
+  WiFi.begin(SSID, PASS);
+}
+
+void loop() {
+  float grams = scale.get_units(10);   // average of 10 readings
+  if (abs(grams) < 5) grams = 0;
+  Serial.println(grams);
+
+  if (abs(grams - lastSent) > 20 && WiFi.status() == WL_CONNECTED) {
+    HTTPClient http;
+    http.begin(URL);
+    http.addHeader("Content-Type", "application/json");
+    int code = http.POST("{\"grams\":" + String(grams, 1) + "}");
+    if (code >= 200 && code < 300) lastSent = grams;
+    http.end();
+  }
+  delay(2000);
+}
